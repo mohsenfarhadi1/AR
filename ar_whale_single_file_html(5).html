@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>AR مبتنی بر تصویر — فقط روی جلد کتاب</title>
+  <!-- A-Frame + MindAR (Image Tracking) -->
+  <script src="https://unpkg.com/aframe@1.5.0/dist/aframe.min.js"></script>
+  <script src="https://unpkg.com/mind-ar@1.2.2/dist/mindar-image-aframe.prod.js"></script>
+  <style>
+    :root{--bg:#0b1020;--text:#e2e8f0;--muted:#a3a3a3;--accent:#22d3ee}
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto}
+    header{padding:12px 14px; display:flex; gap:10px; align-items:center; justify-content:space-between}
+    h1{font-size:18px;margin:0}
+    .hint{color:var(--muted);font-size:13px}
+    .toolbar{display:flex; gap:8px; align-items:center}
+    button{appearance:none;border:1px solid rgba(255,255,255,.14);background:#111827;color:#e5e7eb;border-radius:999px;padding:9px 14px;cursor:pointer;font-weight:600}
+    .accent{background:var(--accent);color:#05202a;border:none;font-weight:800}
+    .scene-wrap{position:relative}
+    #overlay{position:absolute;inset:auto 10px 10px 10px;display:grid;gap:8px;justify-items:center;pointer-events:none}
+    .badge{background:rgba(0,0,0,.55);backdrop-filter: blur(6px);border:1px solid rgba(255,255,255,.12);padding:8px 12px;border-radius:12px;font-size:12px}
+    .hidden{display:none}
+    a-scene{width:100vw; height: calc(100vh - 62px)}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>فضانورد فقط روی جلد کتاب نمایش داده شود</h1>
+      <div class="hint">این نسخه از <b>MindAR (Image Tracking)</b> استفاده می‌کند تا مدل فقط وقتی ظاهر شود که تصویر هدف دیده شود.</div>
+    </div>
+    <div class="toolbar">
+      <button id="start" class="accent">شروع AR</button>
+      <button id="stop">توقف</button>
+    </div>
+  </header>
+
+  <div class="scene-wrap">
+    <!-- 1) targets.mind را از تصویر جلد بسازید و کنار این فایل بگذارید -->
+    <a-scene
+      mindar-image="imageTargetSrc: targets.mind; filterMinCF:0.0001; filterBeta:0.001; warmupTolerance: 5"
+      color-space="sRGB"
+      renderer="colorManagement: true, physicallyCorrectLights: true"
+      xr-mode-ui="enabled: false"
+      device-orientation-permission-ui="enabled: false"
+      embedded
+    >
+      <a-assets>
+        <a-asset-item id="astronaut" src="https://modelviewer.dev/shared-assets/models/Astronaut.glb"></a-asset-item>
+      </a-assets>
+
+      <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+      <a-entity mindar-image-target="targetIndex: 0">
+        <a-entity id="anchor" position="0 0 0" rotation="0 0 0" scale="1 1 1">
+          <a-entity gltf-model="#astronaut" position="0 0.05 0" rotation="0 0 0" scale="0.25 0.25 0.25"></a-entity>
+          <a-entity light="type: directional; intensity: 1" position="0.5 1 0.5"></a-entity>
+          <a-entity light="type: ambient; intensity: 0.6"></a-entity>
+        </a-entity>
+      </a-entity>
+    </a-scene>
+
+    <div id="overlay" class="hidden">
+      <div class="badge">دوربین را به‌سمت <b>جلد کتاب</b> بگیرید تا فضانورد ظاهر شود.</div>
+    </div>
+  </div>
+
+  <script>
+    const startBtn = document.getElementById('start');
+    const stopBtn = document.getElementById('stop');
+    const sceneEl = document.querySelector('a-scene');
+    const overlay = document.getElementById('overlay');
+
+    async function preflightCameraPermission(){
+      if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+        throw new Error('PAGE_NOT_HTTPS');
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('NO_GETUSERMEDIA');
+      }
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        for (const track of stream.getTracks()) track.stop();
+        return true;
+      } catch (err) {
+        if (err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+          throw new Error('PERMISSION_DENIED');
+        }
+        if (err && (err.name === 'NotFoundError' || err.name === 'OverconstrainedError')) {
+          throw new Error('NO_CAMERA');
+        }
+        throw err;
+      }
+    }
+
+    function showHelp(code){
+      const map = {
+        'PAGE_NOT_HTTPS': 'این صفحه باید روی HTTPS باز شود (یا روی localhost). در غیر این صورت Chrome اجازهٔ دوربین نمی‌دهد.',
+        'PERMISSION_DENIED': 'اجازهٔ دوربین مسدود شده. در Chrome: آدرس‌بار > آیکون قفل > Permissions > Camera را روی Allow بگذارید، یا Settings > Site settings > Camera را بازنشانی کنید.',
+        'NO_CAMERA': 'دوربین در دسترس نیست. مطمئن شوید هیچ اپ دیگری دوربین را مشغول نکرده باشد و دوباره تلاش کنید.',
+        'NO_GETUSERMEDIA': 'مرورگر این قابلیت را پشتیبانی نمی‌کند. از Chrome به‌روز روی اندروید استفاده کنید.'
+      };
+      alert(map[code] || 'خطای نامشخص. لطفاً با Chrome به‌روز و HTTPS امتحان کنید.');
+    }
+
+    startBtn.addEventListener('click', async () => {
+      try {
+        await preflightCameraPermission();
+        await sceneEl.systems['mindar-image-system'].start();
+        overlay.classList.remove('hidden');
+        startBtn.disabled = true;
+      } catch (e) {
+        showHelp(e.message);
+      }
+    });
+
+    stopBtn.addEventListener('click', async () => {
+      try { await sceneEl.systems['mindar-image-system'].stop(); } catch(_){}
+      overlay.classList.add('hidden');
+      startBtn.disabled = false;
+    });
+
+    sceneEl.addEventListener('targetFound', () => { overlay.firstElementChild.textContent = 'هدف پیدا شد ✔️ — برای دید بهتر کمی دور/نزدیک شوید.'; });
+    sceneEl.addEventListener('targetLost',   () => { overlay.firstElementChild.textContent = 'دوربین را به‌سمت جلد کتاب بگیرید…'; });
+  </script>
+
+  <!--
+  راهنمای ساخت targets.mind از روی عکس جلد
+  1) به این آدرس برو: https://hiukim.github.io/mind-ar-js-doc/tools/compile
+  2) عکس جلد (همینی که فرستادی) را آپلود کن. امتیاز ویژگی‌ها اگر زیر ~50 بود، عکس با کنتراست بهتر بده.
+  3) خروجی "targets.mind" را دانلود کن و کنار همین فایل HTML قرار بده (یا لینک HTTPS بده و مقدار imageTargetSrc را تغییر بده).
+  4) صفحه را روی HTTPS باز کن (Chrome اندروید پیشنهاد می‌شود).
+  نکته: اگر نسبت تصویرِ جلد تغییر کند، ردیابی سخت می‌شود؛ حاشیهٔ سفید اضافه نکن.
+  -->
+</body>
+</html>
